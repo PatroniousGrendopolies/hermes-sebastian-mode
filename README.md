@@ -1,4 +1,18 @@
-# hermes-desktop-mods
+# Hermes Sebastian Mode
+
+An opinionated, minimalist take on the Hermes Desktop UX.
+
+Hermes is the best agent out there. The only problem: the desktop app contains everything. I don't know about you, but I get cognitive overload from too many buttons, sidebars, hover popups and other visual clutter.
+
+Sebastian Mode is my take on Hermes. It ruthlessly pares away everything you don't need every day. It hides tool calls, so all you see is that the bot is working. ⌘↑ and ⌘↓ move between bots, which is the best way to use Hermes.
+
+The Sessions view is tucked away and best left ignored. Make a new bot for every workflow in your life. Skip the cute names and name each one after its workflow. Then make a chief of staff they all report to, so you're not talking to too many bots at once.
+
+Install steps are below. I'd love your feedback.
+
+Much love to the Nous Research team. Thank you for creating an amazing agent.
+
+---
 
 A bundle of 15 small tweaks for [Hermes Desktop](https://hermes-agent.nousresearch.com/docs). They are shipped as one runtime plugin, and every feature can be switched on or off on its own.
 
