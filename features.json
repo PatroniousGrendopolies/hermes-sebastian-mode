@@ -1,0 +1,62 @@
+[
+  {
+    "id": "blue-bubbles",
+    "label": "blue chat bubbles"
+  },
+  {
+    "id": "bot-name-pill",
+    "label": "bot name pill"
+  },
+  {
+    "id": "bot-status-cards",
+    "label": "bot status cards"
+  },
+  {
+    "id": "chrome-trim",
+    "label": "chrome trim"
+  },
+  {
+    "id": "edge-peek-delay",
+    "label": "edge peek delay"
+  },
+  {
+    "id": "hide-tool-calls",
+    "label": "hide tool calls"
+  },
+  {
+    "id": "quiet-message-time",
+    "label": "quiet message time"
+  },
+  {
+    "id": "quiet-preview-browsing",
+    "label": "quiet preview browsing"
+  },
+  {
+    "id": "warm-theme",
+    "label": "Warm theme"
+  },
+  {
+    "id": "sidebar-tidy",
+    "label": "sidebar tidy"
+  },
+  {
+    "id": "speaker-voice-button",
+    "label": "read-aloud button"
+  },
+  {
+    "id": "suggested-prompts",
+    "label": "suggested prompts"
+  },
+  {
+    "id": "tidy-reply-actions",
+    "label": "tidy reply actions"
+  },
+  {
+    "id": "ui-standard",
+    "label": "UI standard look"
+  },
+  {
+    "id": "gateway-order",
+    "label": "gateway section order"
+  }
+]
