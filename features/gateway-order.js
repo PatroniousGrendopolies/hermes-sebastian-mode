@@ -24,9 +24,9 @@ function apply() {
   const kids = [...grid.children]
   const first = kids.find(k => FIRST.test(label(k)))
   const before = kids.find(k => BEFORE.test(label(k)))
-  kids.forEach((k, i) => { const o = String(i * 2); if (k.style.order !== o) k.style.order = o })
+  kids.forEach((k, i) => { const o = String(i * 20000); if (k.style.order !== o) k.style.order = o }) // x10000: bot-status-cards orders rows inside dissolved sections between these
   if (first && before) {
-    const o = String(kids.indexOf(before) * 2 - 1)
+    const o = String(kids.indexOf(before) * 20000 - 10000)
     if (first.style.order !== o) first.style.order = o
   }
 }

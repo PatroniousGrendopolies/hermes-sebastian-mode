@@ -1,7 +1,7 @@
 /**
  * Bot Name Pill — Grokbot-style header for chat panes.
  *
- * In the zone showing a chat, the tab strip ("PROFILE  +") is hidden and a
+ * In the zone showing a chat, the tab strip ("HERMES DEV  +") is hidden and a
  * frosted pill with the bot's avatar and name floats centred at the top
  * instead. Every other zone (browser/preview, sidebars, terminal) keeps its
  * own tabs on its side of the divider. Cosmetic only: tabs still exist, so
@@ -25,7 +25,7 @@ const STYLE_CSS = `
 [data-hbn-jobs] { min-width: 380px !important; }
 
 /* The jobs pane already has our bot header: drop the pane's own face + name/handle
-   line so the profile name isn't said twice; keep 'Scheduled jobs' and its '+'. */
+   line so 'Hermes Dev' isn't said twice; keep 'Scheduled jobs' and its '+'. */
 [data-hbn-jobs] .flex.items-center.pt-3.pb-2 > svg[data-bot-face],
 [data-hbn-jobs] .flex.items-center.pt-3.pb-2 > img,
 [data-hbn-jobs] .flex.items-center.pt-3.pb-2 > .min-w-0.flex-1 > div:first-child:not(:last-child) { display: none !important; }
@@ -125,13 +125,28 @@ const STYLE_CSS = `
 @media (prefers-reduced-motion: reduce) { .hbn-loading { animation: none; } }
 `
 
+// Bot faces by name. The roster rows unmount (or render a different, generic face) while the
+// left sidebar is closed, so remember each bot's real face while its row is visible and reuse
+// it; never borrow the "active"/"picked" row's face unless that row IS this bot (Nov 30: the
+// pill showed a generic robot instead of Chief Of Staff's droplet with the sidebar closed).
+const FACE_CACHE = new Map()
+function rowName(r) {
+  return (r.querySelector('span.font-medium')?.textContent || r.textContent || '').trim().toLowerCase()
+}
 function avatarFor(name) {
-  const rows = [...document.querySelectorAll('[data-roster-key]')]
   const n = name.trim().toLowerCase()
-  const row = rows.find(r => (r.textContent || '').trim().toLowerCase().startsWith(n)) ||
-    document.querySelector('[data-roster-key][class*="ui-row-active-background"]') ||
-    document.querySelector('[data-roster-key][data-hbsc-picked]')
-  return row?.querySelector('svg, img') || null
+  const rows = [...document.querySelectorAll('[data-roster-key]')]
+  const row = rows.find(r => rowName(r) === n) || rows.find(r => rowName(r).startsWith(n))
+  const face = row?.querySelector('svg[data-bot-face], img, svg')
+  const visible = !!(row && row.getClientRects().length && row.getBoundingClientRect().width > 40)
+  if (face && visible) { FACE_CACHE.set(n, face.cloneNode(true)); return face }
+  return FACE_CACHE.get(n) || face || null
+}
+function faceSig(face) {
+  const h = (face?.outerHTML || '')
+  let x = 0
+  for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0
+  return face ? 'f' + x : ''
 }
 
 // A zone is a chat zone when an element carrying its id holds a chat thread:
@@ -483,7 +498,7 @@ function decorateZone(zone) {
   const tab = zone.querySelector("[data-tree-tab][aria-selected='true']") || zone.querySelector('[data-tree-tab]')
   const name = (tab?.getAttribute('aria-label') || tab?.textContent || '').trim()
   const face = name ? avatarFor(name) : null
-  const sig = `${name}|${face ? 'f' : ''}`
+  const sig = `${name}|${faceSig(face)}`
   if (pill && pill.dataset.sig === sig) { syncExpanded(pill); return }
   pill?.remove()
   if (!name) return

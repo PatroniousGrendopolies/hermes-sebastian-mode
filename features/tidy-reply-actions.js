@@ -1,5 +1,5 @@
 /**
- * Tidy Reply Actions — hides buttons the author never uses from the hover row under
+ * Tidy Reply Actions — hides buttons the user never uses from the hover row under
  * each bot reply: "Branch in new chat", "Copy" and "Copy full response".
  * Read aloud and Refresh stay. Purely cosmetic; ⌘C on selected text still copies.
  */

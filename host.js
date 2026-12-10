@@ -1,6 +1,6 @@
 // ===== host =====
-const BUNDLE_ID = 'hermes-desktop-mods'
-const TAG = '[hermes-desktop-mods]'
+const BUNDLE_ID = 'sebastian-mode'
+const TAG = '[sebastian-mode]'
 
 // Same key scheme as the app's own plugin storage (contrib/plugin.ts createPluginStorage),
 // on the feature's ORIGINAL id, so its saved state carries over unchanged.
@@ -38,10 +38,10 @@ function featureContext(ctx, f, track) {
   }
 }
 
-const desktopMods = {
+const sebastianMode = {
   id: BUNDLE_ID,
-  name: 'Hermes Desktop Mods',
-  description: "Look and tidy-up tweaks for Hermes Desktop, all in one (cards, sidebar, bubbles, quiet chrome, ...). Switch single features off in Cmd+K.",
+  name: 'Sebastian Mode',
+  description: "Sebastian Mode for Hermes Desktop v1: a calmer, bots-first look, all in one (cards, sidebar, bubbles, quiet chrome, ...). Switch single features off in Cmd+K.",
   register(ctx) {
     const off = new Set(ctx.storage.get('off', []))
     const running = new Map() // feature id -> disposers
@@ -77,9 +77,9 @@ const desktopMods = {
       ctx.register({
         id: `toggle.${f.id}`, area: 'palette',
         data: {
-          id: `hermes-desktop-mods.toggle.${f.id}`,
-          label: `Mods: switch ${f.label} on/off`,
-          keywords: ['mods', 'ui', 'plugin', 'feature', f.id, f.label],
+          id: `sebastian-mode.toggle.${f.id}`,
+          label: `Sebastian Mode: switch ${f.label} on/off`,
+          keywords: ['sebastian', 'ui', 'plugin', 'feature', f.id, f.label],
           run: () => {
             if (running.has(f.id)) { stop(f); off.add(f.id) } else { off.delete(f.id); start(f) }
             save()
@@ -89,10 +89,26 @@ const desktopMods = {
       })
     }
 
+    // Master switch for before/after demos: everything off in one keystroke, then back to
+    // exactly the per-feature choices above (not persisted, so a reload always comes back on).
+    let master = true
+    const toggleAll = () => {
+      master = !master
+      if (master) { for (const f of features) if (!off.has(f.id)) start(f) }
+      else { for (const f of [...features].reverse()) stop(f) }
+      console.info(TAG, `all features ${master ? 'on' : 'off'}`)
+    }
+    ctx.register({ id: 'toggle-all', area: 'palette', data: {
+      id: 'sebastian-mode.toggle-all', label: 'Sebastian Mode: switch everything on/off',
+      keywords: ['sebastian', 'mode', 'all', 'demo', 'before', 'after'], run: toggleAll } })
+    ctx.register({ id: 'toggle-all-key', area: 'keybinds', data: {
+      id: 'sebastianMode.toggleAll', label: 'Sebastian Mode on/off', category: 'view',
+      defaults: ['mod+alt+s'], run: toggleAll } })
+
     for (const f of features) if (!off.has(f.id)) start(f)
     ctx.onDispose(() => { for (const f of [...features].reverse()) stop(f) })
     console.info(TAG, `started ${running.size}/${features.length} features`, [...running.keys()])
   }
 }
 
-export default desktopMods
+export default sebastianMode

@@ -32,7 +32,9 @@ const CSS = `
    ~70% of the column; bot replies keep the full width. */
 [data-slot="aui_user-message-root"] .composer-human-message {
   width: fit-content !important;
-  max-width: min(70%, 680px) !important;
+  /* 70% of the column on wide chats; in narrow split panes it may use up to the full width
+     (at least 18rem), so short messages stop wrapping onto three lines. */
+  max-width: min(100%, 680px, max(70%, 18rem)) !important;
   margin-left: auto !important;
   margin-right: 0 !important;
 }

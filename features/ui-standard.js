@@ -1,7 +1,7 @@
 /**
  * UI Standard — one rounded, sentence-case look for Desktop chrome. CSS only.
  *  1. Menus / popovers / selects / context menus / command palette / tooltips / dialogs get the
- *     rounded radii the rest of these plugins use (container 14px, rows 10px as inset pills,
+ *     rounded radii the rest of the user's plugins use (container 14px, rows 10px as inset pills,
  *     inset separators, dialogs 18px, keycaps 6px). Desktop's own radius scalar is 0.2 (near-square),
  *     so these are fixed px with !important, and scoped --radius-* vars so nested rounded-* follow.
  *  2. The ALL-CAPS / tracking-wide / monospace label style is removed everywhere EXCEPT real code

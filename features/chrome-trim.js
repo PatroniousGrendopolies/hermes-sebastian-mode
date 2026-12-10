@@ -1,5 +1,5 @@
 /**
- * Chrome Trim — hides Desktop chrome the author doesn't use. Cosmetic only (CSS).
+ * Chrome Trim — hides Desktop chrome the user doesn't use. Cosmetic only (CSS).
  *  1. Conversation timeline: the thin right-edge strip of tick marks (one per turn).
  *     It's an absolute overlay, so no layout space is reserved. Official toggle:
  *     Settings → Appearance → "Hide thread timeline".

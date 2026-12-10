@@ -32,6 +32,10 @@ const SUMMARY_DEBOUNCE_MS = 4000
 const NEEDS_EXPIRE_MS = 24 * 3600e3 // a needs-you reply older than this counts as done
 
 const CSS = `
+/* Flat roster: section wrappers dissolve into the roster grid so status rows can be ordered across
+   device sections (Dec 1: a 'now' Needs-you bot sat at the bottom of its own section). */
+[data-hbsc-flat]{display:contents !important}
+[data-hbsc-folded]{display:none !important}
 :root{
   --hbsc-needs:#d9dbe0; --hbsc-needs-border:#d9dbe0; --hbsc-needs-fg:#1c1e22; --hbsc-needs-fg2:#40444b;
   --hbsc-work:rgba(36,74,138,.85);  --hbsc-work-border:rgba(61,100,168,.85);
@@ -245,6 +249,60 @@ function flowItem(row) {
 }
 
 /** Age displayed by the roster; equal rounded ages retain native order. */
+/** Roster grid whose children are laid out (sections dissolve into it). */
+function rosterRoot() {
+  return document.querySelector("[data-slot='bots-roster'] > div")
+}
+
+/** Dissolve every section that holds bot rows into the roster grid (display:contents), except the
+ *  Hidden block. Returns leaf items in visual section order, each with the base order it keeps when
+ *  its bot needs nothing: gateway-order's section order + its position inside the section. */
+function flattenRoster(root) {
+  const leaves = []
+  const isWrapper = c => {
+    const rows = c.querySelectorAll('[data-roster-key]')
+    return rows.length === 1 && (rows[0].textContent || '').trim() === (c.textContent || '').trim()
+  }
+  const walk = (el, base, counter) => {
+    if (!el.hasAttribute('data-hbsc-flat')) el.setAttribute('data-hbsc-flat', '')
+    for (const c of el.children) {
+      const hasRows = c.matches('[data-roster-key]') || c.querySelector('[data-roster-key]')
+      if (!hasRows || c.matches('[data-roster-key]') || isWrapper(c)) {
+        leaves.push({ el: c, sec: base, n: counter.n, base: base + 1 + counter.n++, row: c.matches('[data-roster-key]') ? c : c.querySelector('[data-roster-key]') })
+      } else walk(c, base, counter)
+    }
+  }
+  // Dec 1 ("fix this for good"): a bot created after Desktop launched has no match in Desktop's
+  // cached host inventory, so Desktop files it under an untagged "Current gateway" section even
+  // though it lives on the active gateway (Mac mini). Fold that section into the biggest device
+  // section and hide its heading; Desktop's own refresh moves it there for real a few minutes later.
+  const label = sec => (sec.querySelector('button')?.textContent || '').replace(/\s*\d+\s*$/, '').trim()
+  const secs = [...root.children].map((sec, i) => {
+    const secOrder = Number.parseInt(sec.style.order, 10)
+    return {
+      sec, base: Number.isFinite(secOrder) ? secOrder : i * 20000,
+      skip: sec.classList.contains('border-t') || !sec.querySelector('[data-roster-key]'), // Hidden block / no bots
+      current: /^current gateway$/i.test(label(sec)),
+      size: sec.querySelectorAll('[data-roster-key]').length
+    }
+  })
+  const target = secs.filter(x => !x.skip && !x.current).sort((a, b) => b.size - a.size)[0]
+  for (const x of secs) {
+    if (x.skip) {
+      if (x.sec.hasAttribute('data-hbsc-flat')) x.sec.removeAttribute('data-hbsc-flat')
+      continue
+    }
+    const fold = x.current && target
+    const from = leaves.length
+    walk(x.sec, fold ? target.base : x.base, { n: fold ? 900 : 0 })
+    for (const l of leaves.slice(from)) {
+      const away = fold && !l.row
+      if (away !== l.el.hasAttribute('data-hbsc-folded')) away ? l.el.setAttribute('data-hbsc-folded', '') : l.el.removeAttribute('data-hbsc-folded')
+    }
+  }
+  return leaves
+}
+
 function rowAgeSeconds(row) {
   const stamp = row.querySelector('div.items-baseline.justify-between > span')?.textContent?.trim().toLowerCase() || ''
   if (stamp === 'now') return 0
@@ -357,9 +415,44 @@ function rememberBot(row) {
   lastStepKey = row?.getAttribute?.('data-roster-key') || lastStepKey
 }
 
+// Hermes v1 redesigned sidebar has no [data-roster-key] rows: each bot is a
+// [data-slot=agent-group] card (aria-label "<name> · <gateway>") whose button is
+// .portal-agent-chat; the open one has [data-active-agent] on its heading.
+function v1Cards(root = document) {
+  const seen = new Set()
+  return [...root.querySelectorAll("[data-slot='agent-group']")]
+    .filter(c => c.getClientRects().length > 0 && c.querySelector('.portal-agent-chat'))
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .filter(c => { const k = c.getAttribute('aria-label') || ''; if (seen.has(k)) return false; seen.add(k); return true })
+}
+
+let lastV1Key = ''
+let lastStepAt = 0
+
 function stepBot(direction, root = document) {
   const rows = botRowsInVisualOrder(root)
-  if (!rows.length) return false
+  if (!rows.length) {
+    const cards = v1Cards(root)
+    if (!cards.length) return false
+    const key = c => c.getAttribute('aria-label') || ''
+    // The open card (agents-recent's outline) is the truth; fall back to our last step.
+    let cur = cards.findIndex(c => c.hasAttribute('data-ar-picked'))
+    if (cur < 0 && lastV1Key) cur = cards.findIndex(c => key(c) === lastV1Key)
+    if (cur < 0) cur = cards.findIndex(c => c.querySelector('[data-active-agent]') || c.getAttribute('aria-current') === 'true')
+    const next = cur < 0 ? (direction > 0 ? 0 : cards.length - 1) : (cur + direction + cards.length) % cards.length
+    const card = cards[next]
+    lastV1Key = key(card)
+    // Only scroll when the card is actually out of view, and only the sidebar list itself.
+    let sc = card.parentElement
+    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement
+    const r = card.getBoundingClientRect(), b = sc?.getBoundingClientRect?.()
+    if (sc && b && (r.top < b.top || r.bottom > b.bottom)) {
+      window.__svScrollOK = true
+      try { sc.scrollTop += r.top < b.top ? r.top - b.top - 8 : r.bottom - b.bottom + 8 } finally { window.__svScrollOK = false }
+    }
+    card.querySelector('.portal-agent-chat').click()
+    return true
+  }
   let current = lastStepKey ? rows.findIndex(row => row.getAttribute('data-roster-key') === lastStepKey) : -1
   if (current < 0) current = rows.findIndex(row => row.className.includes('bg-(--ui-row-active-background)'))
   if (current < 0) current = rows.findIndex(row => row.hasAttribute('data-hbsc-picked'))
@@ -517,7 +610,7 @@ export default {
       inflight.add(rosterKey)
       try {
         const turn = await latestTurn(name)
-        if (turn && turn.role === 'user') return // User spoke last: nothing to summarize yet
+        if (turn && turn.role === 'user') return // the user spoke last: nothing to summarize yet
         const body = (turn?.text || preview).slice(-4000)
         const key = `${name}:${hash(body)}`
         if (turn?.ts && turn.role === 'assistant') cache[`rt:${rosterKey}`] = { h: hash(preview), t: turn.ts }
@@ -531,7 +624,7 @@ export default {
           temperature: 0.2,
           max_tokens: 80,
           instructions: SUMMARY_INSTRUCTIONS,
-          input: `User asked: ${turn?.ask?.slice(0, 600) || '(unknown)'}\n\nBot replied:\n${body}`
+          input: `The user asked: ${turn?.ask?.slice(0, 600) || '(unknown)'}\n\nBot replied:\n${body}`
         })
         // Do not attach a late summary to a newer user reply.
         if (cache[`pv:${rosterKey}`] !== hash(preview)) return
@@ -640,7 +733,7 @@ export default {
           const out = await host.request('llm.oneshot', {
             task: 'title_generation', temperature: 0.2, max_tokens: 80,
             instructions: SUMMARY_INSTRUCTIONS.replace('AI assistant bots', 'chat sessions'),
-            input: `User asked: ${ask ? textOf(ask.content).slice(0, 600) : '(unknown)'}\n\nAssistant replied:\n${body}`
+            input: `The user asked: ${ask ? textOf(ask.content).slice(0, 600) : '(unknown)'}\n\nAssistant replied:\n${body}`
           })
           const parsed = parseSummary(out)
           if (!parsed) return
@@ -665,6 +758,8 @@ export default {
       const leadKeys = new Set()
       const recency = new Map([...rows].sort((a, b) => rowAgeSeconds(a) - rowAgeSeconds(b)).map((row, index) => [row, index]))
       let newestNeeds = null
+      const needAt = new Map() // row -> ms its Needs-you reply landed
+      const stateOf = new Map()
 
       for (const row of rows) {
         const rosterKey = row.getAttribute('data-roster-key')
@@ -707,6 +802,7 @@ export default {
           if (at !== info.at) info.at = at
           ctx.storage.set('needsInfo', needsInfo)
           if (now - info.at >= NEEDS_EXPIRE_MS) state = 'done'
+          else needAt.set(row, info.at)
         }
         if (state === 'needs') {
           if (!row.style.getPropertyValue('--hbsc-jump-delay')) row.style.setProperty('--hbsc-jump-delay', jumpDelay(rosterKey))
@@ -738,22 +834,51 @@ export default {
           }
         }
 
-        const rank = RANK[state]
-        const item = flowItem(row)
-        const want = rank ? String(rank * (rows.length + 1) + (state === 'needs' ? recency.get(row) : 0)) : ''
-        if (item.style.order !== want) {
-          reorders.push([item, want])
-          if (lastRank.has(rosterKey) && lastRank.get(rosterKey) !== rank) leadKeys.add(rosterKey)
-        }
-        lastRank.set(rosterKey, rank)
+        stateOf.set(row, state)
+        if (lastRank.has(rosterKey) && lastRank.get(rosterKey) !== RANK[state]) leadKeys.add(rosterKey)
+        lastRank.set(rosterKey, RANK[state])
       }
       setCounts(next)
       positionDismiss()
 
+      // One order across every device section: Working, then Needs you strictly newest first,
+      // then Stuck, then everything else in its own section as Desktop laid it out.
+      const root = rosterRoot()
+      const leaves = root ? flattenRoster(root) : rows.map(r => ({ el: flowItem(r), base: 0, row: r }))
+      const active = leaves.filter(l => l.row && RANK[stateOf.get(l.row)])
+      const t = l => {
+        const st = stateOf.get(l.row)
+        // Sort by the time shown on the row (what the user reads), not when the Needs-you reply was
+        // first recorded: Dec 1 an 18m row sat under a 4h one.
+        const age = rowAgeSeconds(l.row)
+        if (st === 'needs' && !isFinite(age)) return needAt.get(l.row) ?? 0
+        return isFinite(age) ? Date.now() - age * 1000 : 0
+      }
+      active.sort((a, b) => RANK[stateOf.get(a.row)] - RANK[stateOf.get(b.row)] || t(b) - t(a))
+      // Dec 1: the user wants active bots at the top of THEIR OWN section (under "Mac Mini"), not
+      // floated above every section. Per section: heading, Working, Needs you newest first, Stuck,
+      // then the rest in Desktop's order. Orders stay inside the section's x20000 band.
+      const wantOf = new Map()
+      if (root) {
+        const firstRowN = new Map()
+        for (const l of leaves) if (l.row && !firstRowN.has(l.sec)) firstRowN.set(l.sec, l.n)
+        const slot = new Map()
+        for (const l of active) { const i = slot.get(l.sec) ?? 0; slot.set(l.sec, i + 1); wantOf.set(l, String(l.sec + 100 + i)) }
+        for (const l of leaves) {
+          if (wantOf.has(l)) continue
+          const before = !l.row && l.n < (firstRowN.get(l.sec) ?? Infinity) // section heading etc.
+          wantOf.set(l, String(l.sec + (before ? 1 + l.n : 5000 + l.n)))
+        }
+      } else active.forEach((l, i) => wantOf.set(l, String(-100000 + i)))
+      for (const l of leaves) {
+        const want = wantOf.get(l) ?? (root ? String(l.base) : '')
+        if (l.el.style.order !== want) reorders.push([l.el, want])
+      }
+
       if (!reorders.length) return
       const composing = !!document.activeElement?.closest?.('[data-slot="composer-root"], textarea, [contenteditable="true"]')
       if (hovering || composing) { deferred = true; return } // never shuffle while pointing or composing
-      const items = rows.map(flowItem)
+      const items = leaves.map(l => l.el)
       flip(items, () => reorders.forEach(([item, want]) => {
         item.style.order = want
         const row = item.matches('[data-roster-key]') ? item : item.querySelector('[data-roster-key]')
@@ -770,10 +895,15 @@ export default {
     function restoreCommittedOrders() {
       // Mutation observers run before paint. Repair remounts independently of
       // the debounced status scan and hover guard: this is NOT a new reorder.
+      const root = rosterRoot()
+      if (!root) return
       for (const row of document.querySelectorAll('[data-roster-key]')) {
         const saved = appliedOrders.get(row.getAttribute('data-roster-key'))
-        const item = flowItem(row)
-        if (saved !== undefined && item.style.order !== saved) item.style.order = saved
+        if (saved === undefined) continue
+        let item = row
+        while (item.parentElement && item.parentElement !== root && !item.parentElement.hasAttribute('data-hbsc-flat')) item = item.parentElement
+        if (!item.parentElement?.hasAttribute('data-hbsc-flat')) continue // section not dissolved yet: next scan
+        if (item.style.order !== saved) item.style.order = saved
       }
     }
 
@@ -805,6 +935,7 @@ export default {
     })
     observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'aria-label', 'style'] })
     ctx.onDispose(() => observer.disconnect())
+    ctx.onDispose(() => document.querySelectorAll('[data-hbsc-flat]').forEach(el => { el.removeAttribute('data-hbsc-flat'); for (const c of el.children) c.style.order = '' }), document.querySelectorAll('[data-hbsc-folded]').forEach(el => el.removeAttribute('data-hbsc-folded')))
 
     // hover guard: rows never move under the pointer; catch up 1s after leaving
     ctx.addEventListener(document, 'pointerover', e => {
@@ -827,8 +958,8 @@ export default {
 
     // ⌘↓ / ⌘↑ step through bot chats in the order shown on screen (cards are
     // reordered with CSS `order`, so DOM order is not visual order).
-    ctx.register({ id: 'next-bot', area: 'keybinds', data: { id: 'bots.nextChat', label: 'Next bot chat', category: 'view', defaults: ['mod+down'], run: () => stepBot(1) } })
-    ctx.register({ id: 'prev-bot', area: 'keybinds', data: { id: 'bots.prevChat', label: 'Previous bot chat', category: 'view', defaults: ['mod+up'], run: () => stepBot(-1) } })
+    ctx.register({ id: 'next-bot', area: 'keybinds', data: { id: 'bots.nextChat', label: 'Next bot chat', category: 'view', defaults: ['mod+down'], run: () => { if (Date.now() - lastStepAt > 300) { lastStepAt = Date.now(); stepBot(1) } } } })
+    ctx.register({ id: 'prev-bot', area: 'keybinds', data: { id: 'bots.prevChat', label: 'Previous bot chat', category: 'view', defaults: ['mod+up'], run: () => { if (Date.now() - lastStepAt > 300) { lastStepAt = Date.now(); stepBot(-1) } } } })
     // The app leaves ⌘↑/⌘↓ to text fields (start/end of text); this capture
     // listener takes them back for the chat composer and empty fields.
     const onBotStepKey = (e) => {
@@ -839,13 +970,17 @@ export default {
       const inComposer = !!e.target?.closest?.("[data-slot='composer-rich-input']")
       const editable = !!e.target?.closest?.('textarea, input, [contenteditable="true"], [contenteditable=""]')
       if (editable && !inComposer && !isEmptyEditable(e.target)) return
-      if (!editable) return // the registered keybind handles focus outside text fields
-      if (stepBot(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); e.stopPropagation() }
+      // Handle every ⌘↑/⌘↓ here (also outside text fields): otherwise the browser's own
+      // ⌘↓ "jump to end" scrolls the sidebar, and the registered keybind could step twice.
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation()
+      if (e.repeat && Date.now() - lastStepAt < 140) return
+      lastStepAt = Date.now()
+      stepBot(e.key === 'ArrowDown' ? 1 : -1)
     }
     window.addEventListener('keydown', onBotStepKey, true)
     ctx.onDispose(() => window.removeEventListener('keydown', onBotStepKey, true))
     // A mouse pick moves the ⌘↑/⌘↓ starting point too.
-    const onRowPick = (e) => { if (e.isTrusted) rememberBot(e.target?.closest?.('[data-roster-key]')) }
+    const onRowPick = (e) => { if (!e.isTrusted) return; rememberBot(e.target?.closest?.('[data-roster-key]')); const c = e.target?.closest?.("[data-slot='agent-group']"); if (c) lastV1Key = c.getAttribute('aria-label') || '' }
     document.addEventListener('pointerdown', onRowPick, true)
     ctx.onDispose(() => document.removeEventListener('pointerdown', onRowPick, true))
 

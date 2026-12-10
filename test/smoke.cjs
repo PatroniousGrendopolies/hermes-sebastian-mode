@@ -1,12 +1,12 @@
 // Smoke test: load the bundle in headless Chromium against a fake SDK and compare
-// with loading the 15 original plugins one by one.
+// with loading the original plugins one by one.
 // Run: /usr/local/bin/node test/smoke.cjs   (needs Playwright)
 const path = require('path')
 const fs = require('fs')
 // Playwright: set PLAYWRIGHT_PATH to its folder, or `npm i playwright` so it resolves normally.
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || require.resolve('playwright'))
 const ROOT = path.resolve(__dirname, '..')
-const bundle = fs.readFileSync(path.join(ROOT, 'dist/hermes-desktop-mods/plugin.js'), 'utf8')
+const bundle = fs.readFileSync(path.join(ROOT, 'dist/sebastian-mode/plugin.js'), 'utf8')
 const feats = JSON.parse(fs.readFileSync(path.join(ROOT, 'features.json'), 'utf8')).map(f => f.id)
 const originals = Object.fromEntries(feats.map(id => [id, fs.readFileSync(path.join(ROOT, 'features', id + '.js'), 'utf8')]))
 
@@ -85,10 +85,10 @@ function harness() {
     return { label, ...res, errors }
   }
   const a = await run('originals', feats.map(id => [id, originals[id]]))
-  const b = await run('bundle', [['hermes-desktop-mods', bundle]])
+  const b = await run('bundle', [['sebastian-mode', bundle]])
   console.log(JSON.stringify(a)); console.log(JSON.stringify(b))
   const featErrors = b.errors.filter(e => e.includes('failed to start'))
-  const ok = b.styles === a.styles && b.contribs === a.contribs + feats.length && b.stylesAfter <= a.stylesAfter && Object.entries(b.tgl || {}).every(([k, [x, y, z]]) => x === z && (y < x || ['edge-peek-delay','quiet-preview-browsing','warm-theme','gateway-order'].includes(k))) && featErrors.length === 0
+  const ok = b.styles === a.styles && b.contribs === a.contribs + feats.length + 2 && b.stylesAfter <= a.stylesAfter && Object.entries(b.tgl || {}).every(([k, [x, y, z]]) => x === z && (y < x || ['edge-peek-delay','quiet-preview-browsing','warm-theme','gateway-order'].includes(k))) && featErrors.length === 0
   console.log(ok ? 'PASS' : 'FAIL', `styles ${b.styles}/${a.styles}, contributions ${b.contribs} (= ${a.contribs} + ${feats.length} toggles), styles after dispose ${b.stylesAfter}`)
   await browser.close()
   process.exit(ok ? 0 : 1)

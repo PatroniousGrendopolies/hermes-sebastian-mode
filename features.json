@@ -36,10 +36,6 @@
     "label": "Warm theme"
   },
   {
-    "id": "sidebar-tidy",
-    "label": "sidebar tidy"
-  },
-  {
     "id": "speaker-voice-button",
     "label": "read-aloud button"
   },
@@ -57,6 +53,22 @@
   },
   {
     "id": "gateway-order",
-    "label": "gateway section order"
+    "label": "Sebastian above Mac Mini"
+  },
+  {
+    "id": "agents-recent",
+    "label": "agents recent"
+  },
+  {
+    "id": "sidebar-v1",
+    "label": "sidebar v1 trim"
+  },
+  {
+    "id": "hide-rail",
+    "label": "hide rail"
+  },
+  {
+    "id": "task-line",
+    "label": "task line"
   }
 ]
